@@ -5,10 +5,7 @@ import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 import type { Product } from "@/data/products";
 import { useCart } from "@/lib/cart";
-
-export function formatPrice(price: number) {
-  return new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(price);
-}
+import { formatPrice } from "@/lib/format-price";
 
 export function ProductCard({ product }: { product: Product }) {
   const { add } = useCart();

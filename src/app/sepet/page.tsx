@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useCart } from "@/lib/cart";
-import { formatPrice } from "@/components/product-card";
+import { formatPrice } from "@/lib/format-price";
 
 export default function CartPage() {
   const { items, subtotal, setQuantity, remove } = useCart();

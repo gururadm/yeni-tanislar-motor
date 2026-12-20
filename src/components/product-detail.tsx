@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { MessageCircle, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
 import { products } from "@/data/products";
 import { useCart } from "@/lib/cart";
-import { formatPrice } from "@/components/product-card";
+import { formatPrice } from "@/lib/format-price";
 import { use } from "react";
 
 export function ProductDetail({ params }: { params: Promise<{ slug: string }> }) {
@@ -30,7 +30,7 @@ export function ProductDetail({ params }: { params: Promise<{ slug: string }> })
             <p className="mt-2 text-sm font-semibold text-emerald-600">{product.stock > 0 ? `Stokta (${product.stock} adet)` : "Stokta yok"}</p>
           </div>
           <button onClick={() => add(product)} className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-red-600 font-bold text-white hover:bg-red-700"><ShoppingCart size={20} /> Sepete Ekle</button>
-          <a href={`https://wa.me/905300994033?text=${encodeURIComponent(`${product.name} ürünü hakkında bilgi almak istiyorum.`)}`} target="_blank" rel="noreferrer" className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-xl border border-emerald-600 font-bold text-emerald-700"><MessageCircle size={20} /> WhatsApp'tan Sor</a>
+          <a href={`https://wa.me/905300994033?text=${encodeURIComponent(`${product.name} ürünü hakkında bilgi almak istiyorum.`)}`} target="_blank" rel="noreferrer" className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-xl border border-emerald-600 font-bold text-emerald-700"><MessageCircle size={20} /> WhatsApp&apos;tan Sor</a>
           <div className="mt-6 grid gap-3 rounded-2xl bg-slate-50 p-4 text-sm"><p className="flex items-center gap-2"><Truck size={18} className="text-red-600" /> Hızlı ve güvenli kargo</p><p className="flex items-center gap-2"><ShieldCheck size={18} className="text-red-600" /> Güvenli ödeme seçenekleri</p></div>
         </div>
       </div>
