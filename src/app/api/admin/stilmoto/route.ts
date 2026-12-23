@@ -5,8 +5,6 @@ import {
   isAdmin,
 } from "@/lib/supabase/server";
 
-export const dynamic = "force-dynamic";
-
 async function getAdminSupabase() {
   const supabase = await createSupabaseServerClient(true);
 
