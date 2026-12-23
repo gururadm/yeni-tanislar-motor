@@ -33,20 +33,10 @@ export async function isAdmin(
 ) {
   const { data, error } = await client
     .from("profiles")
-    .select("id, role")
+    .select("role")
     .eq("id", userId)
     .maybeSingle();
 
-  console.log("ADMIN DEBUG:", {
-    userId,
-    profile: data,
-    error: error?.message,
-    errorCode: error?.code,
-  });
-
-  if (error) {
-    throw new Error("Admin rolü doğrulanamadı: " + error.message);
-  }
-
+  if (error) throw new Error("Admin rolü doğrulanamadı.");
   return data?.role === "admin";
 }
