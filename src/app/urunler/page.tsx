@@ -52,7 +52,7 @@ async function ProductList({ searchParams }: { searchParams: Promise<{ brand?: s
                 <p className="text-xs font-bold uppercase text-red-600">{product.brand || "Motosiklet yedek parça"}</p>
                 <h3 className="mt-1 line-clamp-2 min-h-12 text-sm font-bold leading-6 text-slate-900">{product.name || "Ürün"}</h3>
                 {product.product_code && <p className="mt-1 text-xs text-slate-500">Kod: {product.product_code}</p>}
-                <p className="mt-3 text-lg font-black">{product.public_price ?? product.price != null ? `${Number(product.public_price ?? product.price).toLocaleString("tr-TR", {minimumFractionDigits: 2})} ₺` : "Fiyat sorunuz"}</p>
+                <p className="mt-3 text-lg font-black">{product.public_price != null || product.price != null ? `${Number(product.public_price ?? product.price).toLocaleString("tr-TR", {minimumFractionDigits: 2})} ₺` : "Fiyat sorunuz"}</p>
                 <span className="mt-2 inline-block text-xs font-semibold text-red-600">Tedarikçi sayfasını aç →</span>
               </div>
             </a>
