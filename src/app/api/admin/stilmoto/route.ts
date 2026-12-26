@@ -301,7 +301,6 @@ export async function POST(request: Request) {
         try { parsed = new URL(rawUrl); } catch { return []; }
         if (parsed.protocol !== "https:" || !["stilmoto.com","www.stilmoto.com"].includes(parsed.hostname.toLowerCase())) return [];
         const name = asText(pick(item, ["name","title","productname","product_name","urunadi","ürün adı"]));
-        const member = parseMoney(pick(item, ["memberprice","member_price","uye_fiyati","üye fiyatı","discountprice","specialprice"]));
         const publicPrice = parseMoney(pick(item, ["publicprice","public_price","normalprice","price","fiyat","saleprice"]));
         const image = asText(pick(item, ["image","imageurl","image_url","picture","gorsel","görsel","resim"]));
         const safeImage = (() => { try { const u = new URL(image || ""); return u.protocol === "https:" ? u.toString() : null; } catch { return null; } })();
@@ -313,10 +312,10 @@ export async function POST(request: Request) {
         const now = new Date().toISOString();
         return [{
           url: parsed.toString(), ...(name ? { name } : {}), ...(safeImage ? { image_url: safeImage } : {}),
-          ...(member !== null ? { member_price: member, price: member } : {}),
-          ...(publicPrice !== null ? { public_price: publicPrice } : {}),
+          member_price: null,
+          ...(publicPrice !== null ? { price: publicPrice, public_price: publicPrice } : {}),
           ...(oldPrice !== null ? { old_price: oldPrice } : {}),
-          ...(member !== null && publicPrice && publicPrice > 0 ? { discount_percent: Math.round((1 - member / publicPrice) * 10000) / 100 } : {}),
+          ...(oldPrice !== null && publicPrice !== null && oldPrice > publicPrice ? { discount_percent: Math.round((1 - publicPrice / oldPrice) * 10000) / 100 } : {}),
           ...(code ? { product_code: code } : {}), ...(description ? { description } : {}),
           ...(brand ? { brand } : {}), ...(category ? { category } : {}),
           last_checked_at: now, updated_at: now
