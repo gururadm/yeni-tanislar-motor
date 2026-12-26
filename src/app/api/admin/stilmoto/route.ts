@@ -219,6 +219,46 @@ async function readPublicProduct(url: string) {
   };
 }
 
+
+function parseCsv(text: string): Record<string, string>[] {
+  const lines: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+    else if (ch === '"') quoted = !quoted;
+    else if (ch === "," && !quoted) { row.push(cell); cell = ""; }
+    else if ((ch === "\n" || ch === "\r") && !quoted) {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); if (row.some(v => v.trim())) lines.push(row);
+      row = []; cell = "";
+    } else cell += ch;
+  }
+  row.push(cell); if (row.some(v => v.trim())) lines.push(row);
+  const headers = (lines.shift() || []).map(v => v.trim().toLocaleLowerCase("tr-TR"));
+  return lines.map(values => Object.fromEntries(headers.map((h, i) => [h, values[i] || ""])));
+}
+function normalizeFeedRows(content: string, format: string): Record<string, unknown>[] {
+  let rows: Record<string, unknown>[] = [];
+  if (format === "json") {
+    const parsed = JSON.parse(content);
+    rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed.products) ? parsed.products : Array.isArray(parsed.items) ? parsed.items : [];
+  } else if (format === "csv" || format === "txt") rows = parseCsv(content);
+  else {
+    const blocks = [...content.matchAll(/<(?:product|item)\b[^>]*>([\s\S]*?)<\/(?:product|item)>/gi)];
+    rows = blocks.map(match => Object.fromEntries([...match[1].matchAll(/<([\w:-]+)[^>]*>([\s\S]*?)<\/\1>/g)].map(m => [m[1].toLocaleLowerCase("tr-TR"), m[2].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "").trim()])));
+  }
+  return rows;
+}
+function pick(row: Record<string, unknown>, names: string[]): unknown {
+  const normalized = Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLocaleLowerCase("tr-TR").replace(/[ _-]/g, ""), v]));
+  for (const name of names) {
+    const value = normalized[name.toLocaleLowerCase("tr-TR").replace(/[ _-]/g, "")];
+    if (value !== undefined && value !== null && String(value).trim()) return value;
+  }
+  return null;
+}
+
 export async function GET() {
   const result = await getAdminSupabase();
   if (result.error) return result.error;
@@ -241,9 +281,59 @@ export async function POST(request: Request) {
   const result = await getAdminSupabase();
   if (result.error) return result.error;
 
-  let body: { url?: unknown; action?: unknown; sitemapUrl?: unknown };
+  let body: { url?: unknown; action?: unknown; sitemapUrl?: unknown; content?: unknown; format?: unknown };
   try { body = await request.json(); }
   catch { return Response.json({ error: "Geçersiz JSON verisi." }, { status: 400 }); }
+
+
+  if (body.action === "feed-import") {
+    if (typeof body.content !== "string" || body.content.length > 8_000_000) {
+      return Response.json({ error: "Dosya boş veya 8 MB sınırını aşıyor." }, { status: 400 });
+    }
+    const format = typeof body.format === "string" ? body.format : "xml";
+    try {
+      const sourceRows = normalizeFeedRows(body.content, format);
+      if (!sourceRows.length) throw new Error("Dosyada ürün satırı bulunamadı.");
+      const rows = sourceRows.flatMap((item) => {
+        const rawUrl = asText(pick(item, ["url","link","producturl","product_url"]));
+        if (!rawUrl) return [];
+        let parsed: URL;
+        try { parsed = new URL(rawUrl); } catch { return []; }
+        if (parsed.protocol !== "https:" || !["stilmoto.com","www.stilmoto.com"].includes(parsed.hostname.toLowerCase())) return [];
+        const name = asText(pick(item, ["name","title","productname","product_name","urunadi","ürün adı"]));
+        const member = parseMoney(pick(item, ["memberprice","member_price","uye_fiyati","üye fiyatı","discountprice","specialprice"]));
+        const publicPrice = parseMoney(pick(item, ["publicprice","public_price","normalprice","price","fiyat","saleprice"]));
+        const image = asText(pick(item, ["image","imageurl","image_url","picture","gorsel","görsel","resim"]));
+        const safeImage = (() => { try { const u = new URL(image || ""); return u.protocol === "https:" ? u.toString() : null; } catch { return null; } })();
+        const oldPrice = parseMoney(pick(item, ["oldprice","old_price","listprice","originalprice"]));
+        const code = asText(pick(item, ["sku","code","productcode","product_code","stok_kodu","barkod"]));
+        const description = asText(pick(item, ["description","desc","aciklama","açıklama"]));
+        const brand = asText(pick(item, ["brand","marka"]));
+        const category = asText(pick(item, ["category","kategori"]));
+        const now = new Date().toISOString();
+        return [{
+          url: parsed.toString(), ...(name ? { name } : {}), ...(safeImage ? { image_url: safeImage } : {}),
+          ...(member !== null ? { member_price: member, price: member } : {}),
+          ...(publicPrice !== null ? { public_price: publicPrice } : {}),
+          ...(oldPrice !== null ? { old_price: oldPrice } : {}),
+          ...(member !== null && publicPrice && publicPrice > 0 ? { discount_percent: Math.round((1 - member / publicPrice) * 10000) / 100 } : {}),
+          ...(code ? { product_code: code } : {}), ...(description ? { description } : {}),
+          ...(brand ? { brand } : {}), ...(category ? { category } : {}),
+          last_checked_at: now, updated_at: now
+        }];
+      });
+      if (!rows.length) throw new Error("Stilmoto alan adına ait ürün URL'si bulunan satır yok. Dosyada ürün linki alanı gerekli.");
+      let imported = 0;
+      for (let i = 0; i < rows.length; i += 200) {
+        const { data, error } = await result.supabase.from("stilmoto_products").upsert(rows.slice(i, i + 200), { onConflict: "url" }).select("id");
+        if (error) throw new Error("Ürünler veritabanına kaydedilemedi.");
+        imported += data?.length ?? 0;
+      }
+      return Response.json({ success: true, imported, skipped: sourceRows.length - rows.length });
+    } catch (error) {
+      return Response.json({ error: error instanceof Error ? error.message : "Ürün dosyası işlenemedi." }, { status: 400 });
+    }
+  }
 
   if (body.action === "sitemap-info") {
     try {
