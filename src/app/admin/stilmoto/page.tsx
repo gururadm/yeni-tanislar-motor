@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import StilmotoManager from "./stilmoto-manager";
 import { createSupabaseServerClient, getAuthenticatedUser, isAdmin } from "@/lib/supabase/server";
 
 async function StilmotoAdminContent() {
+  await connection();
   const supabase = await createSupabaseServerClient();
   if (!supabase) return <main className="mx-auto max-w-5xl px-4 py-10">Supabase bağlantı ayarları yapılmamış.</main>;
   const user = await getAuthenticatedUser(supabase);
