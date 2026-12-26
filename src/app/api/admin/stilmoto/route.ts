@@ -305,13 +305,6 @@ export async function POST(request: Request) {
   }
 
   if (typeof body.url !== "string" || body.url.length > 2048) {
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Geçersiz JSON verisi." }, { status: 400 });
-  }
-
-  if (typeof body.url !== "string" || body.url.length > 2048) {
     return Response.json({ error: "Geçerli ürün linki girin." }, { status: 400 });
   }
 
