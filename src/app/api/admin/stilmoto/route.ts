@@ -223,24 +223,88 @@ export async function GET() {
   const result = await getAdminSupabase();
   if (result.error) return result.error;
 
-  const { data, error } = await result.supabase
+  const { data, error, count } = await result.supabase
     .from("stilmoto_products")
-    .select("id, name, url, price, old_price, public_price, member_price, discount_percent, product_code, description, image_url, stock_status, brand, category, last_checked_at, updated_at, created_at")
-    .order("created_at", { ascending: false });
+    .select("id, name, url, price, old_price, public_price, member_price, discount_percent, product_code, description, image_url, stock_status, brand, category, last_checked_at, updated_at, created_at", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .limit(100);
 
   if (error) {
     console.error("Stilmoto products list error:", error.code);
     return Response.json({ error: "Ürünler listelenemedi." }, { status: 500 });
   }
 
-  return Response.json({ success: true, products: data });
+  return Response.json({ success: true, products: data, total: count ?? data.length });
 }
 
 export async function POST(request: Request) {
   const result = await getAdminSupabase();
   if (result.error) return result.error;
 
-  let body: { url?: unknown };
+  let body: { url?: unknown; action?: unknown; sitemapUrl?: unknown };
+  try { body = await request.json(); }
+  catch { return Response.json({ error: "Geçersiz JSON verisi." }, { status: 400 }); }
+
+  if (body.action === "sitemap-info") {
+    try {
+      const response = await fetch("https://www.stilmoto.com/sitemap.xml", {
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+        headers: { Accept: "application/xml,text/xml" },
+      });
+      if (!response.ok) throw new Error(`Site haritası HTTP ${response.status} döndürdü.`);
+      const xml = await response.text();
+      if (xml.length > 2_000_000) throw new Error("Site haritası beklenenden büyük.");
+      const sitemaps = [...xml.matchAll(/<loc>\s*(https:\/\/www\.stilmoto\.com\/sitemap\/products\/\d+\.xml)\s*<\/loc>/gi)].map((m) => m[1]);
+      if (!sitemaps.length) throw new Error("Ürün site haritası bulunamadı.");
+      return Response.json({ success: true, sitemaps });
+    } catch (error) {
+      return Response.json({ error: error instanceof Error ? error.message : "Site haritası okunamadı." }, { status: 502 });
+    }
+  }
+
+  if (body.action === "sitemap-import") {
+    if (typeof body.sitemapUrl !== "string" || body.sitemapUrl.length > 500) return Response.json({ error: "Geçerli site haritası adresi gerekli." }, { status: 400 });
+    let sitemapUrl: URL;
+    try { sitemapUrl = new URL(body.sitemapUrl); }
+    catch { return Response.json({ error: "Site haritası adresi geçersiz." }, { status: 400 }); }
+    if (sitemapUrl.protocol !== "https:" || sitemapUrl.hostname !== "www.stilmoto.com" || !/^\/sitemap\/products\/\d+\.xml$/.test(sitemapUrl.pathname)) {
+      return Response.json({ error: "Yalnızca Stilmoto ürün site haritaları kabul edilir." }, { status: 400 });
+    }
+    try {
+      const response = await fetch(sitemapUrl.toString(), {
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000),
+        headers: { Accept: "application/xml,text/xml" },
+      });
+      if (!response.ok) throw new Error(`Ürün site haritası HTTP ${response.status} döndürdü.`);
+      const xml = await response.text();
+      if (xml.length > 5_000_000) throw new Error("Ürün site haritası beklenenden büyük.");
+      const now = new Date().toISOString();
+      const rows = [...xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)].flatMap((entry) => {
+        const loc = entry[1].match(/<loc>\s*([^<]+)\s*<\/loc>/i)?.[1]?.trim();
+        if (!loc) return [];
+        let parsed: URL;
+        try { parsed = new URL(loc); } catch { return []; }
+        if (parsed.protocol !== "https:" || parsed.hostname !== "www.stilmoto.com") return [];
+        const slug = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || "");
+        const code = slug.match(/-(\d+)$/)?.[1] || null;
+        const name = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim()
+          .replace(/(^|\s)([a-zçğıöşü])/g, (_all, gap: string, letter: string) => gap + letter.toLocaleUpperCase("tr-TR"));
+        return [{ url: parsed.toString().replace(/\/$/, ""), name: name || slug, ...(code ? { product_code: code } : {}), last_checked_at: now, updated_at: now }];
+      });
+      let inserted = 0;
+      for (let offset = 0; offset < rows.length; offset += 200) {
+        const { data, error } = await result.supabase.from("stilmoto_products")
+          .upsert(rows.slice(offset, offset + 200), { onConflict: "url", ignoreDuplicates: true }).select("id");
+        if (error) throw new Error("Ürün kayıtları veritabanına yazılamadı.");
+        inserted += data?.length ?? 0;
+      }
+      return Response.json({ success: true, discovered: rows.length, inserted, existing: rows.length - inserted });
+    } catch (error) {
+      return Response.json({ error: error instanceof Error ? error.message : "Ürün site haritası aktarılamadı." }, { status: 502 });
+    }
+  }
+
+  if (typeof body.url !== "string" || body.url.length > 2048) {
   try {
     body = await request.json();
   } catch {
