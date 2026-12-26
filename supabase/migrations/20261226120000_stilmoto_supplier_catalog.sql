@@ -40,21 +40,25 @@ alter table public.stilmoto_products enable row level security;
 
 do $$
 declare
+  v_policy record;
   v_sequence text;
 begin
-  if not exists (
-    select 1 from pg_catalog.pg_policies
+  -- Remove any older permissive policies so access is admin-only.
+  for v_policy in
+    select policyname
+    from pg_catalog.pg_policies
     where schemaname = 'public'
       and tablename = 'stilmoto_products'
-      and policyname = 'stilmoto products admin access'
-  ) then
-    create policy "stilmoto products admin access"
-      on public.stilmoto_products
-      for all
-      to authenticated
-      using ((select public.is_admin()))
-      with check ((select public.is_admin()));
-  end if;
+  loop
+    execute format('drop policy %I on public.stilmoto_products', v_policy.policyname);
+  end loop;
+
+  create policy "stilmoto products admin access"
+    on public.stilmoto_products
+    for all
+    to authenticated
+    using ((select public.is_admin()))
+    with check ((select public.is_admin()));
 
   v_sequence := pg_catalog.pg_get_serial_sequence('public.stilmoto_products', 'id');
   if v_sequence is not null then
