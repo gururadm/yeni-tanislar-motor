@@ -44,7 +44,7 @@ async function ProductList({ searchParams }: { searchParams: Promise<{ brand?: s
         <div className="mt-8 flex items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-red-600">TEDARİKÇİ KATALOĞU</p><h2 className="mt-1 text-xl font-black">Stilmoto ürünleri</h2></div><span className="text-xs text-slate-500">{imported.length} ürün</span></div>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
           {imported.map(product => <article key={product.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <a href={product.url} target="_blank" rel="noopener noreferrer" className="block">
+            <div>
               <div className="flex aspect-square items-center justify-center bg-slate-50 p-4">
                 {product.image_url ? <img src={product.image_url} alt={product.name || "Motosiklet yedek parçası"} loading="lazy" className="h-full w-full object-contain" /> : <PackagePlaceholder />}
               </div>
@@ -53,9 +53,9 @@ async function ProductList({ searchParams }: { searchParams: Promise<{ brand?: s
                 <h3 className="mt-1 line-clamp-2 min-h-12 text-sm font-bold leading-6 text-slate-900">{product.name || "Ürün"}</h3>
                 {product.product_code && <p className="mt-1 text-xs text-slate-500">Kod: {product.product_code}</p>}
                 <p className="mt-3 text-lg font-black">{product.public_price != null || product.price != null ? `${Number(product.public_price ?? product.price).toLocaleString("tr-TR", {minimumFractionDigits: 2})} ₺` : "Fiyat sorunuz"}</p>
-                <span className="mt-2 inline-block text-xs font-semibold text-red-600">Tedarikçi sayfasını aç →</span>
+                
               </div>
-            </a>
+            </div>
           </article>)}
         </div>
         <p className="mt-3 text-xs text-slate-500">Tedarikçi fiyatı bilgilendirme amaçlıdır; mağazanın satış fiyatı ve stok durumu değildir. Üyeye özel tedarikçi fiyatları herkese açık gösterilmez.</p>
